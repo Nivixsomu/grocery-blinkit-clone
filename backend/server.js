@@ -9,9 +9,21 @@ require("dotenv").config();
 const app = express();
 
 /* =========================
+   TRUST PROXY (CRITICAL FOR RENDER / VERCEL)
+   Without this, all requests from behind a reverse proxy appear
+   to come from the same IP, causing rate-limiter to block everyone.
+========================= */
+app.set("trust proxy", 1);
+
+const path = require("path");
+
+/* =========================
    BASIC MIDDLEWARE
 ========================= */
-app.use(express.json());
+app.use(express.json({ limit: "10mb" }));
+app.use(express.urlencoded({ extended: true, limit: "10mb" }));
+app.use("/uploads", express.static(path.join(__dirname, "uploads")));
+
 
 /* =========================
    CORS CONFIG (FIXED)
@@ -20,7 +32,8 @@ const allowedOrigins = [
   "http://localhost:5173",
   "http://localhost:3000",
   "https://grocery-blinkit-clone.vercel.app",
-];
+  process.env.FRONTEND_URL,
+].filter(Boolean);
 
 // allow Vercel preview URLs
 const isVercelPreview = (origin) =>
@@ -55,6 +68,7 @@ app.use("/api/address", require("./routes/addressRoutes"));
 app.use("/api/orders", require("./routes/orderRoutes"));
 app.use("/api/vendor", require("./routes/vendorRoutes"));
 app.use("/api/stripe", require("./routes/stripeRoutes"));
+app.use("/api/location", require("./routes/locationRoutes"));
 
 /* =========================
    HEALTH CHECK

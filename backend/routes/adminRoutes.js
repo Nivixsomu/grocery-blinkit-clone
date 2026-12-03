@@ -222,4 +222,51 @@ router.delete("/delivery-agents/:id", protect, allowRoles("admin"), async (req, 
 
 
 
+// ==============================
+// ADMIN STATS — Dashboard Overview
+// ==============================
+router.get("/stats", protect, allowRoles("admin"), async (req, res) => {
+  try {
+    const Order = require("../models/Order");
+
+    const [
+      totalCustomers,
+      totalVendors,
+      totalProducts,
+      pendingProducts,
+      pendingVendors,
+      totalOrders,
+      allOrders
+    ] = await Promise.all([
+      User.countDocuments({ role: "customer" }),
+      User.countDocuments({ role: "vendor" }),
+      Product.countDocuments(),
+      Product.countDocuments({ approved: false }),
+      User.countDocuments({ role: "vendor", approved: false }),
+      Order.countDocuments(),
+      Order.find({}, { totalAmount: 1, orderStatus: 1 })
+    ]);
+
+    const totalRevenue = allOrders
+      .filter(o => o.orderStatus === "delivered")
+      .reduce((sum, o) => sum + (o.totalAmount || 0), 0);
+
+    const pendingOrders = allOrders.filter(o => o.orderStatus === "pending").length;
+
+    res.json({
+      totalCustomers,
+      totalVendors,
+      totalProducts,
+      pendingProducts,
+      pendingVendors,
+      totalOrders,
+      totalRevenue,
+      pendingOrders
+    });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
 module.exports = router;
+

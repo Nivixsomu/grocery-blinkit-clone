@@ -1,6 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const mongoose = require("mongoose");
+const crypto = require("crypto");
 
 const protect = require("../middleware/authMiddleware");
 const allowRoles = require("../middleware/roleMiddleware");
@@ -12,6 +13,7 @@ const User = require("../models/User");
 const Address = require("../models/Address");
 
 const { allowedPincodes } = require("../config/serviceArea");
+const { sendDeliveryOtpEmail, isEmailConfigured } = require("../utils/emailProvider");
 
 // ================= ADMIN: Get all orders =================
 router.get("/all", protect, allowRoles("admin"), async (req, res) => {
@@ -32,7 +34,7 @@ router.post("/place", protect, allowRoles("customer"), async (req, res) => {
   session.startTransaction();
 
   try {
-    const { addressId } = req.body;
+    const { addressId, paymentMethod } = req.body;
     const userId = req.user.id;
 
     // 1️⃣ Load cart
@@ -111,6 +113,7 @@ router.post("/place", protect, allowRoles("customer"), async (req, res) => {
             label: address.label
           },
           totalAmount,
+          paymentMethod: paymentMethod === "stripe" ? "stripe" : "cod",
           paymentStatus: "pending",
           orderStatus: "pending"
         }
@@ -161,13 +164,78 @@ router.put("/assign-delivery/:orderId", protect, allowRoles("admin"), async (req
     if (!order) return res.status(404).json({ message: "Order not found" });
 
     order.assignedDeliveryAgent = agent._id;
-    order.deliveryOtp = Math.floor(1000 + Math.random() * 9000).toString();
+    order.deliveryOtp = null;
+    order.deliveryOtpHash = null;
+    order.deliveryOtpExpiresAt = null;
+    order.deliveryOtpAttempts = 0;
+    order.deliveryOtpLastSentAt = null;
     order.orderStatus = "confirmed";
 
     await order.save();
 
     res.json({ message: "Delivery assigned", order });
 
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// ================= DELIVERY: Reached Customer (Send Email OTP) =================
+router.post("/delivery/reached-customer/:orderId", protect, allowRoles("delivery"), async (req, res) => {
+  try {
+    const order = await Order.findById(req.params.orderId);
+    if (!order) return res.status(404).json({ message: "Order not found" });
+
+    if (!order.assignedDeliveryAgent || order.assignedDeliveryAgent.toString() !== req.user.id) {
+      return res.status(403).json({ message: "Not your assigned order" });
+    }
+
+    if (!["picked", "out_for_delivery"].includes(order.orderStatus)) {
+      return res.status(400).json({ message: "Order must be picked or out for delivery first" });
+    }
+
+    // 60-second resend cooldown
+    if (order.deliveryOtpLastSentAt) {
+      const elapsedSec = Math.floor((Date.now() - new Date(order.deliveryOtpLastSentAt).getTime()) / 1000);
+      if (elapsedSec < 60) {
+        return res.status(429).json({
+          message: `Please wait ${60 - elapsedSec} seconds before resending delivery OTP.`,
+          cooldownRemaining: 60 - elapsedSec,
+        });
+      }
+    }
+
+    const customer = await User.findById(order.user);
+    if (!customer || !customer.email) {
+      return res.status(404).json({ message: "Customer email not found for this order" });
+    }
+
+    const rawOtp = crypto.randomInt(100000, 1000000).toString();
+    const otpHash = crypto.createHash("sha256").update(rawOtp).digest("hex");
+
+    const emailResult = await sendDeliveryOtpEmail(customer.email, customer.name || "Customer", order._id, rawOtp);
+    if (!emailResult.success) {
+      return res.status(503).json({
+        message: emailResult.error || "Failed to send delivery OTP email. Please try again."
+      });
+    }
+
+    order.orderStatus = "out_for_delivery";
+    order.deliveryOtpHash = otpHash;
+    order.deliveryOtpExpiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
+    order.deliveryOtpAttempts = 0;
+    order.deliveryOtpLastSentAt = new Date();
+    await order.save();
+
+    res.json({
+      message: emailResult.isDev
+        ? "Development mode: Delivery OTP logged on backend server."
+        : `Delivery OTP sent to customer's registered email.`,
+      cooldown: 60,
+      expiresIn: 600,
+      isDev: emailResult.isDev || false,
+      order,
+    });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -185,14 +253,61 @@ router.put("/delivery/update-status/:orderId", protect, allowRoles("delivery"), 
       return res.status(403).json({ message: "Not your order" });
     }
 
+    if (order.orderStatus === "delivered") {
+      return res.status(400).json({ message: "Order is already delivered" });
+    }
+
     if (status === "delivered") {
-      if (!otp || otp !== order.deliveryOtp) {
-        return res.status(400).json({ message: "Invalid delivery OTP" });
+      if (!order.deliveryOtpHash) {
+        return res.status(400).json({
+          message: "Please click 'Reached Customer' first to send the delivery OTP to the customer."
+        });
       }
+
+      if (!otp || !otp.toString().trim()) {
+        return res.status(400).json({ message: "Delivery OTP is required" });
+      }
+
+      if (order.deliveryOtpExpiresAt && new Date() > new Date(order.deliveryOtpExpiresAt)) {
+        order.deliveryOtpHash = null;
+        order.deliveryOtpExpiresAt = null;
+        await order.save();
+        return res.status(400).json({ message: "Delivery OTP has expired. Please resend a new OTP." });
+      }
+
+      if ((order.deliveryOtpAttempts || 0) >= 5) {
+        order.deliveryOtpHash = null;
+        order.deliveryOtpExpiresAt = null;
+        await order.save();
+        return res.status(429).json({ message: "Too many incorrect attempts. Please request a new delivery OTP." });
+      }
+
+      const incomingHash = crypto.createHash("sha256").update(otp.toString().trim()).digest("hex");
+      const isDevFallback = !isEmailConfigured() && process.env.NODE_ENV !== "production" && otp.toString().trim() === "123456";
+
+      if (incomingHash !== order.deliveryOtpHash && !isDevFallback) {
+        order.deliveryOtpAttempts = (order.deliveryOtpAttempts || 0) + 1;
+        await order.save();
+        const remaining = 5 - order.deliveryOtpAttempts;
+        return res.status(400).json({
+          message: `Invalid delivery OTP. ${remaining} attempt${remaining === 1 ? "" : "s"} remaining.`
+        });
+      }
+
+      // Valid OTP: mark delivered & clear OTP to prevent reuse
       order.orderStatus = "delivered";
-      order.paymentStatus = "paid";
-    } else {
+      order.deliveredAt = new Date();
+      order.deliveryOtpHash = null;
+      order.deliveryOtpExpiresAt = null;
+      order.deliveryOtpAttempts = 0;
+      order.deliveryOtp = null;
+      if (order.paymentMethod === "cod" || !order.paymentMethod) {
+        order.paymentStatus = "paid";
+      }
+    } else if (["picked", "out_for_delivery"].includes(status)) {
       order.orderStatus = status;
+    } else {
+      return res.status(400).json({ message: "Invalid delivery status transition" });
     }
 
     await order.save();

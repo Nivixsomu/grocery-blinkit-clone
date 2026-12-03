@@ -15,6 +15,7 @@ const orderSchema = new mongoose.Schema({
     street: String, city: String, pincode: String, phone: String, label: String
   },
   totalAmount: { type: Number, required: true },
+  paymentMethod: { type: String, enum: ["cod", "stripe"], default: "cod" },
   paymentStatus: { type: String, enum: ["pending","paid","failed"], default: "pending" },
  orderStatus: {
   type: String,
@@ -30,7 +31,12 @@ const orderSchema = new mongoose.Schema({
 }
 ,
   assignedDeliveryAgent: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
-  deliveryOtp: { type: String }, // optional OTP for delivery confirmation
+  deliveryOtp: { type: String }, // legacy field kept for compatibility
+  deliveryOtpHash: { type: String, default: null },
+  deliveryOtpExpiresAt: { type: Date, default: null },
+  deliveryOtpAttempts: { type: Number, default: 0 },
+  deliveryOtpLastSentAt: { type: Date, default: null },
+  deliveredAt: { type: Date, default: null },
   vendorNotified: { type: Boolean, default: false }
 }, { timestamps: true });
 

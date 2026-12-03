@@ -11,7 +11,8 @@ exports.createCheckoutSession = async (req, res) => {
       return res.status(404).json({ message: "Order not found" });
     }
 
-    const session = await stripe.checkout.sessions.create({
+      const frontendUrl = (process.env.FRONTEND_URL || "http://localhost:5173").replace(/\/$/, "");
+      const session = await stripe.checkout.sessions.create({
       payment_method_types: ["card"],
       mode: "payment",
       line_items: order.items.map(item => ({
@@ -24,8 +25,8 @@ exports.createCheckoutSession = async (req, res) => {
         },
         quantity: item.quantity,
       })),
-      success_url: "http://localhost:5173/customer/success",
-      cancel_url: "http://localhost:5173/customer/cart",
+      success_url: `${frontendUrl}/customer/success?orderId=${order._id}`,
+      cancel_url: `${frontendUrl}/customer/order-failed?orderId=${order._id}`,
       metadata: {
         orderId: order._id.toString(),
       },
