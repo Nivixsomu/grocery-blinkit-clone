@@ -1,16 +1,106 @@
+/* ===== GOOGLE FONTS — must come before all other statements ===== */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-@keyframes slideUp {
-  from {
-    transform: translateY(100%);
+/* ===== BASE STYLES ===== */
+@layer base {
+  html {
+    font-family: 'Inter', sans-serif;
+    scroll-behavior: smooth;
   }
-  to {
-    transform: translateY(0);
+  * {
+    box-sizing: border-box;
+  }
+  body {
+    @apply bg-gray-50 text-gray-900;
   }
 }
 
-.animate-slideUp {
-  animation: slideUp 0.3s ease-out;
+/* ===== ANIMATIONS ===== */
+@keyframes slideUp {
+  from { transform: translateY(100%); opacity: 0; }
+  to   { transform: translateY(0);    opacity: 1; }
 }
+
+@keyframes slideDown {
+  from { transform: translateY(-20px); opacity: 0; }
+  to   { transform: translateY(0);     opacity: 1; }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: scale(0.97); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+@keyframes shimmer {
+  0%   { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+@keyframes pulse-soft {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.6; }
+}
+
+@keyframes bounceIn {
+  0%   { transform: scale(0.9); opacity: 0; }
+  60%  { transform: scale(1.05); }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+/* ===== UTILITY CLASSES ===== */
+.animate-slideUp   { animation: slideUp 0.35s ease-out; }
+.animate-slideDown { animation: slideDown 0.3s ease-out; }
+.animate-fadeIn    { animation: fadeIn 0.3s ease-out; }
+.animate-bounceIn  { animation: bounceIn 0.4s ease-out; }
+
+/* Skeleton shimmer loader */
+.skeleton {
+  background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+  border-radius: 0.5rem;
+}
+
+/* ===== COMPONENT HELPERS ===== */
+@layer components {
+  .btn-primary {
+    @apply bg-green-600 text-white font-semibold py-2.5 px-6 rounded-xl
+           hover:bg-green-700 active:scale-95 transition-all duration-200
+           disabled:opacity-60 disabled:cursor-not-allowed;
+  }
+
+  .btn-secondary {
+    @apply bg-gray-100 text-gray-700 font-semibold py-2.5 px-6 rounded-xl
+           hover:bg-gray-200 active:scale-95 transition-all duration-200;
+  }
+
+  .btn-danger {
+    @apply bg-red-600 text-white font-semibold py-2 px-4 rounded-lg
+           hover:bg-red-700 active:scale-95 transition-all duration-200;
+  }
+
+  .card {
+    @apply bg-white rounded-2xl shadow-sm border border-gray-100
+           hover:shadow-md transition-shadow duration-200;
+  }
+
+  .form-input {
+    @apply w-full h-12 border border-gray-200 rounded-xl px-4 py-3 text-sm text-gray-900
+           focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent
+           transition-all duration-200 bg-white placeholder-gray-400;
+  }
+
+  .badge-status {
+    @apply inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold;
+  }
+}
+
+/* ===== SCROLLBAR ===== */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: #f9fafb; }
+::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 10px; }
+::-webkit-scrollbar-thumb:hover { background: #9ca3af; }

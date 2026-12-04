@@ -3,6 +3,9 @@ const mongoose = require("mongoose");
 const productSchema = new mongoose.Schema(
   {
     name: { type: String, required: true },
+    brand: { type: String, default: "" },
+    unit: { type: String, default: "" },
+    mrp: { type: Number },
     description: { type: String },
     image: { type: String }, // image URL
     category: { type: String, required: true },

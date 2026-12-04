@@ -4,17 +4,33 @@ const router = express.Router();
 const Product = require("../models/Product");
 const protect = require("../middleware/authMiddleware");
 const allowRoles = require("../middleware/roleMiddleware");
+const fs = require("fs");
+const path = require("path");
 
+function processImagePayload(dataString) {
+  if (!dataString) return "";
+  if (!dataString.startsWith("data:image")) return dataString.trim();
+  const matches = dataString.match(/^data:image\/([A-Za-z-+\/]+);base64,(.+)$/);
+  if (!matches || matches.length !== 3) return dataString;
+  const ext = matches[1] === "jpeg" ? "jpg" : matches[1];
+  const buffer = Buffer.from(matches[2], "base64");
+  const filename = `product-${Date.now()}-${Math.round(Math.random() * 1e9)}.${ext}`;
+  const uploadDir = path.join(__dirname, "../uploads");
+  if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
+  fs.writeFileSync(path.join(uploadDir, filename), buffer);
+  return `/uploads/${filename}`;
+}
 
 // 1️⃣ ADD PRODUCT (Vendor)
 router.post("/add", protect, allowRoles("vendor"), async (req, res) => {
   try {
     const { name, description, image, category, price, stock } = req.body;
+    const finalImage = processImagePayload(image);
 
     const newProduct = await Product.create({
       name,
       description,
-      image,
+      image: finalImage,
       category,
       price,
       stock,
@@ -50,6 +66,10 @@ router.put("/:id", protect, allowRoles("vendor"), async (req, res) => {
     const product = await Product.findOne({ _id: req.params.id, vendor: req.user.id });
     
     if (!product) return res.status(404).json({ message: "Product not found" });
+
+    if (req.body.image) {
+      req.body.image = processImagePayload(req.body.image);
+    }
 
     Object.assign(product, req.body);
     await product.save();

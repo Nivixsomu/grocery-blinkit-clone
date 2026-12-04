@@ -38,4 +38,15 @@ router.get("/search/:keyword", async (req, res) => {
   }
 });
 
+// GET SINGLE APPROVED PRODUCT BY ID
+router.get("/:id", async (req, res) => {
+  try {
+    const product = await Product.findOne({ _id: req.params.id, approved: true });
+    if (!product) return res.status(404).json({ message: "Product not found" });
+    res.json(product);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
 module.exports = router;

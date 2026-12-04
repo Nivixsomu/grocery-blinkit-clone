@@ -1,0 +1,26 @@
+{
+  "name": "FreshKart Kirana — Indian Grocery Store",
+  "short_name": "FreshKart",
+  "description": "Fresh Indian Kirana groceries, fruits, vegetables & daily essentials delivered to your doorstep.",
+  "start_url": "/welcome",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#16a34a",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
+

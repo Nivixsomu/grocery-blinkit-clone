@@ -29,15 +29,20 @@ const userSchema = new mongoose.Schema(
       default: "customer",
     },
     approved: {
-  type: Boolean,
-  default: false
-},
-blocked: {
-  type: Boolean,
-  default: false
-},
+      type: Boolean,
+      default: false
+    },
+    blocked: {
+      type: Boolean,
+      default: false
+    },
 
+    // Password Reset (additive — no migration needed)
+    resetToken: { type: String, default: null },        // stores hashed token
+    resetTokenExpiry: { type: Date, default: null },    // 1-hour expiry
 
+    // Saved Favourite Products
+    favorites: [{ type: mongoose.Schema.Types.ObjectId, ref: "Product" }],
 
     addresses: [
       {
@@ -58,3 +63,4 @@ blocked: {
 
 
 module.exports = mongoose.model("User", userSchema);
+
